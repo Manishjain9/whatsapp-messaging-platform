@@ -1,0 +1,315 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  AGENT
+}
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CampaignType {
+  WHATSAPP_TEXT
+  WHATSAPP_TEMPLATE
+  CATALOGUE
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum RecipientStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum MessageDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum MessageType {
+  TEXT
+  TEMPLATE
+  DOCUMENT
+  IMAGE
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum GroupType {
+  DEALERS
+  DISTRIBUTORS
+  RETAILERS
+  EXISTING_CLIENTS
+  PROSPECTS
+  CUSTOM
+}
+
+enum WATier {
+  TIER_1
+  TIER_2
+  TIER_3
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  password  String
+  role      UserRole  @default(AGENT)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  customers   Customer[]
+  groups      Group[]
+  templates   MessageTemplate[]
+  catalogues  Catalogue[]
+  campaigns   Campaign[]
+  auditLogs   AuditLog[]
+
+  @@map("users")
+}
+
+model WhatsAppAccount {
+  id                  Int       @id @default(autoincrement())
+  displayName         String
+  phoneNumberId       String    @unique
+  accessToken         String
+  businessAccountId   String
+  verifyToken         String
+  webhookSecret       String
+  isActive            Boolean   @default(true)
+  tier                WATier    @default(TIER_1)
+  dailySentCount      Int       @default(0)
+  dailyResetAt        DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  campaigns   Campaign[]
+  messageLogs MessageLog[]
+
+  @@map("whatsapp_accounts")
+}
+
+model Customer {
+  id          Int       @id @default(autoincrement())
+  name        String
+  mobile      String    @unique
+  company     String?
+  city        String?
+  state       String?
+  email       String?
+  notes       String?   @db.LongText
+  category    String?
+  createdById Int
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  groups              CustomerGroup[]
+  campaignRecipients  CampaignRecipient[]
+  messageLogs         MessageLog[]
+
+  @@index([mobile])
+  @@index([company])
+  @@index([city])
+  @@index([state])
+  @@index([category])
+  @@index([createdAt])
+  @@map("customers")
+}
+
+model Group {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String?   @db.LongText
+  type        GroupType
+  createdById Int
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  customers CustomerGroup[]
+
+  @@map("groups")
+}
+
+model CustomerGroup {
+  customerId Int
+  groupId    Int
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  group      Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, groupId])
+  @@map("customer_groups")
+}
+
+model MessageTemplate {
+  id                  Int              @id @default(autoincrement())
+  name                String
+  body                String           @db.LongText
+  variables           String?          @db.LongText
+  category            TemplateCategory
+  whatsappTemplateId  String?
+  whatsappStatus      TemplateStatus   @default(PENDING)
+  language            String           @default("en")
+  createdById         Int
+  createdBy           User             @relation(fields: [createdById], references: [id])
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  campaigns Campaign[]
+
+  @@map("message_templates")
+}
+
+model Catalogue {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String?   @db.LongText
+  filename    String
+  filePath    String
+  fileSize    Int
+  mimeType    String
+  version     Int       @default(1)
+  isActive    Boolean   @default(true)
+  downloadCount Int     @default(0)
+  createdById Int
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  campaigns Campaign[]
+
+  @@map("catalogues")
+}
+
+model Campaign {
+  id                  Int            @id @default(autoincrement())
+  name                String
+  type                CampaignType
+  status              CampaignStatus @default(DRAFT)
+  message             String?        @db.LongText
+  templateId          Int?
+  template            MessageTemplate? @relation(fields: [templateId], references: [id])
+  catalogueId         Int?
+  catalogue           Catalogue?     @relation(fields: [catalogueId], references: [id])
+  whatsappAccountId   Int
+  whatsappAccount     WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id])
+  scheduledAt         DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  totalRecipients     Int            @default(0)
+  sentCount           Int            @default(0)
+  deliveredCount      Int            @default(0)
+  failedCount         Int            @default(0)
+  createdById         Int
+  createdBy           User           @relation(fields: [createdById], references: [id])
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  recipients  CampaignRecipient[]
+  messageLogs MessageLog[]
+
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([createdById])
+  @@map("campaigns")
+}
+
+model CampaignRecipient {
+  id              Int               @id @default(autoincrement())
+  campaignId      Int
+  campaign        Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customerId      Int
+  customer        Customer          @relation(fields: [customerId], references: [id])
+  status          RecipientStatus   @default(PENDING)
+  whatsappMessageId String?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  readAt          DateTime?
+  failedAt        DateTime?
+  failReason      String?
+  retryCount      Int               @default(0)
+  createdAt       DateTime          @default(now())
+
+  @@unique([campaignId, customerId])
+  @@index([campaignId, status])
+  @@index([whatsappMessageId])
+  @@map("campaign_recipients")
+}
+
+model MessageLog {
+  id                  Int            @id @default(autoincrement())
+  customerId          Int
+  customer            Customer       @relation(fields: [customerId], references: [id])
+  campaignId          Int?
+  campaign            Campaign?      @relation(fields: [campaignId], references: [id])
+  whatsappAccountId   Int
+  whatsappAccount     WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id])
+  direction           MessageDirection
+  type                MessageType
+  content             String?        @db.LongText
+  status              MessageStatus
+  whatsappMessageId   String?
+  sentAt              DateTime?
+  deliveredAt         DateTime?
+  readAt              DateTime?
+  failedAt            DateTime?
+  failReason          String?
+  createdAt           DateTime       @default(now())
+
+  @@index([customerId])
+  @@index([whatsappMessageId])
+  @@index([createdAt])
+  @@map("message_logs")
+}
+
+model AuditLog {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id])
+  action    String
+  resource  String
+  resourceId Int?
+  details   String?   @db.LongText
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
